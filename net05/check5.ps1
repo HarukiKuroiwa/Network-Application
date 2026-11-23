@@ -33,6 +33,36 @@ function Say([string]$msg, [string]$color) {
     if ($color) { Write-Host $msg -ForegroundColor $color } else { Write-Host $msg }
 }
 
+function Read-RedirectedText([string]$path) {
+    for ($i = 0; $i -lt 30; $i++) {
+        if (Test-Path -LiteralPath $path) {
+            try {
+                $stream = [System.IO.File]::Open(
+                    $path,
+                    [System.IO.FileMode]::Open,
+                    [System.IO.FileAccess]::Read,
+                    [System.IO.FileShare]::ReadWrite
+                )
+                try {
+                    $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+                    try {
+                        return $reader.ReadToEnd()
+                    } finally {
+                        $reader.Dispose()
+                    }
+                } finally {
+                    $stream.Dispose()
+                }
+            } catch [System.IO.IOException] {
+                Start-Sleep -Milliseconds 200
+            }
+        } else {
+            Start-Sleep -Milliseconds 200
+        }
+    }
+    return ""
+}
+
 function Test-Port([int]$port) {
     $c = New-Object System.Net.Sockets.TcpClient
     try {
@@ -522,8 +552,7 @@ try {
     try { $srv.WaitForExit(3000) | Out-Null } catch {}
     Start-Sleep -Milliseconds 300
 
-    $o = ""
-    if (Test-Path $srvOut) { $o = [System.IO.File]::ReadAllText($srvOut) }
+    $o = Read-RedirectedText $srvOut
     $o = $o -replace "`r`n", "`n"
     if ($o.EndsWith("`n")) { $o = $o.Substring(0, $o.Length - 1) }
     $lines = @()
@@ -538,8 +567,7 @@ try {
         [void]$bad8.Add(("標準出力が {0} 行あります。LISTENING の1行だけにして、ログは System.err へ" -f $lines.Count))
         [void]$bad8.Add("  2行目: " + $lines[1])
     }
-    $e = ""
-    if (Test-Path $srvErr) { $e = [System.IO.File]::ReadAllText($srvErr) }
+    $e = Read-RedirectedText $srvErr
     if ($e -match 'ConcurrentModificationException') {
         [void]$bad8.Add("標準エラーに ConcurrentModificationException が出ています。接続の一覧を CopyOnWriteArrayList に（演習C）")
     }
